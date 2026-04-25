@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZIP Maker — Image Folder Packer</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Syne:wght@400;700;900&family=Cormorant+Garamond:ital,wght@1,400;1,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #0a090f;
+    --surface: #100e1a;
+    --border:  #1e1a30;
+    --accent:  #9b6dff;
+    --accent-dim: #6b4db8;
+    --accent-glow: rgba(155,109,255,0.15);
+    --text:    #e8e6f4;
+    --muted:   #6b6882;
+    --success: #3adf8a;
+    --warning: #f0c040;
+    --danger:  #e05a3a;
+    --radius:  7px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 40px 20px 60px;
+  }
+
+  .container { max-width: 820px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 48px; }
+  header h1 {
+    font-size: clamp(2.4rem, 5vw, 4rem);
+    font-weight: 900;
+    letter-spacing: -2px;
+    color: var(--accent);
+    text-shadow: 0 0 40px rgba(155,109,255,0.4);
+  }
+  header p { margin-top: 10px; color: var(--muted); font-size: .88rem; }
+  .badge {
+    display: inline-block;
+    background: var(--border);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .68rem;
+    padding: 3px 10px;
+    border-radius: 100px;
+    margin-bottom: 14px;
+  }
+
+  /* Server URL bar */
+  .server-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+  .server-bar label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .72rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .server-bar input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .78rem;
+    outline: none;
+  }
+  .server-status {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .68rem;
+    padding: 3px 8px;
+    border-radius: 100px;
+    white-space: nowrap;
+  }
+  .server-status.ok      { background: rgba(58,223,138,.15); color: var(--success); border: 1px solid var(--success); }
+  .server-status.fail    { background: rgba(224,90,58,.15);  color: var(--danger);  border: 1px solid var(--danger); }
+  .server-status.checking{ background: rgba(155,109,255,.1); color: var(--accent);  border: 1px solid var(--accent); }
+
+  /* Pick row */
+  .pick-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .pick-btn {
+    position: relative;
+    background: var(--surface);
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s, box-shadow .2s;
+    overflow: hidden;
+  }
+  .pick-btn:hover {
+    border-color: var(--accent);
+    background: #140f22;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+  .pick-btn input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+    width: 100%; height: 100%;
+  }
+  .pick-btn .pick-icon { font-size: 2rem; display: block; margin-bottom: 10px; }
+  .pick-btn h3 { font-size: .98rem; font-weight: 700; margin-bottom: 5px; }
+  .pick-btn p  { color: var(--muted); font-size: .74rem; line-height: 1.55; pointer-events: none; }
+
+  /* Drop zone */
+  #drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+    background: var(--surface);
+    transition: border-color .2s, background .2s;
+  }
+  #drop-zone.drag-over {
+    border-color: var(--accent);
+    background: #140f22;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+  #drop-zone p { color: var(--muted); font-size: .8rem; }
+
+  /* Max size */
+  .max-size-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+  .max-size-row input[type=number] {
+    width: 70px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .82rem;
+    padding: 5px 8px;
+    text-align: center;
+    outline: none;
+  }
+
+  /* Folder list */
+  #folders-section { display: none; margin-top: 24px; }
+  #folders-section > h3 {
+    font-size: .73rem; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 12px;
+  }
+  .folder-list { display: flex; flex-direction: column; gap: 8px; }
+
+  .folder-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 15px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
+    transition: border-color .2s;
+  }
+  .folder-card.active { border-color: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
+  .folder-card.done   { border-color: var(--success); }
+  .folder-card.warn   { border-color: var(--warning); }
+  .folder-card.error  { border-color: var(--danger); }
+
+  .folder-name { font-weight: 700; font-size: .9rem; margin-bottom: 3px; }
+  .folder-meta { font-family: 'IBM Plex Mono', monospace; font-size: .7rem; color: var(--muted); }
+
+  .folder-status {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .73rem;
+    white-space: nowrap;
+  }
+  .folder-status.pending  { color: var(--muted); }
+  .folder-status.running  { color: var(--accent); }
+  .folder-status.ok       { color: var(--success); }
+  .folder-status.warning  { color: var(--warning); }
+  .folder-status.fail     { color: var(--danger); }
+
+  .folder-progress {
+    grid-column: 1 / -1;
+    height: 3px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .folder-progress-bar {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width .3s ease;
+  }
+  .folder-card.done  .folder-progress-bar { background: var(--success); width: 100%; }
+  .folder-card.warn  .folder-progress-bar { background: var(--warning); width: 100%; }
+  .folder-card.error .folder-progress-bar { background: var(--danger);  width: 100%; }
+
+  /* Upload progress overlay */
+  .upload-progress {
+    grid-column: 1 / -1;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .68rem;
+    color: var(--accent);
+    display: none;
+  }
+
+  /* Action bar */
+  .action-bar { display: flex; gap: 12px; margin-top: 18px; }
+  .btn {
+    padding: 11px 26px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: .88rem;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: opacity .2s, transform .1s, box-shadow .2s;
+  }
+  .btn:active   { transform: scale(.97); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn-primary  {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(155,109,255,0.35);
+  }
+  .btn-primary:not(:disabled):hover { box-shadow: 0 0 28px rgba(155,109,255,0.55); }
+  .btn-secondary { background: var(--border); color: var(--text); }
+
+  /* Log */
+  #log-section { display: none; margin-top: 22px; }
+  #log-section > h3 {
+    font-size: .73rem; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 10px;
+  }
+  #log {
+    background: #07060e;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 13px 15px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .74rem;
+    color: var(--muted);
+    max-height: 180px;
+    overflow-y: auto;
+    line-height: 1.9;
+  }
+  #log .ok   { color: var(--success); }
+  #log .warn { color: var(--warning); }
+  #log .info { color: #8899ff; }
+  #log .err  { color: var(--danger); }
+
+  /* Downloads */
+  #downloads-section { display: none; margin-top: 22px; }
+  #downloads-section > h3 {
+    font-size: .73rem; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 12px;
+  }
+  .download-list { display: flex; flex-direction: column; gap: 8px; }
+  .download-item {
+    display: flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--success);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    gap: 12px;
+  }
+  .download-item .dl-name {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: .78rem;
+    flex: 1;
+  }
+  .download-item .dl-size { color: var(--muted); font-size: .7rem; white-space: nowrap; }
+  .btn-dl {
+    padding: 7px 16px;
+    background: var(--success);
+    color: #050e08;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: .78rem;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity .2s;
+  }
+  .btn-dl:hover { opacity: .85; }
+  .btn-dl-all {
+    margin-top: 12px;
+    width: 100%;
+    padding: 13px;
+    background: var(--accent);
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: .9rem;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    display: none;
+    transition: box-shadow .2s;
+    box-shadow: 0 0 18px rgba(155,109,255,.35);
+  }
+  .btn-dl-all:hover { box-shadow: 0 0 30px rgba(155,109,255,.55); }
+  .btn-dl-all:disabled { opacity: .5; cursor: not-allowed; }
+
+  @media (max-width: 500px) {
+    .pick-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge">SERVER-POWERED · ALL DEVICES</div>
+    <h1>ZIP Maker</h1>
+    <p>Upload images → Server builds ZIPs → Download anywhere</p>
+  </header>
+
+  <!-- Server URL -->
+  <div class="server-bar">
+    <label>SERVER:</label>
+    <input type="text" id="server-url" placeholder="https://your-app.onrender.com" />
+    <span class="server-status checking" id="server-status">—</span>
+  </div>
+
+  <!-- Pick buttons -->
+  <div class="pick-row">
+    <label class="pick-btn">
+      <input type="file" id="pick-files" multiple accept="image/*">
+      <span class="pick-icon">🖼️</span>
+      <h3>Pick Images</h3>
+      <p>Select multiple images — they'll go into one folder</p>
+    </label>
+    <label class="pick-btn">
+      <input type="file" id="pick-folder" multiple webkitdirectory accept="image/*">
+      <span class="pick-icon">📂</span>
+      <h3>Pick Folder</h3>
+      <p>Select a folder with subfolders — each subfolder = one ZIP</p>
+    </label>
+  </div>
+
+  <!-- Drop zone -->
+  <div id="drop-zone">
+    <p>🗂 Or drag & drop images / folders here</p>
+  </div>
+
+  <!-- Max size -->
+  <div class="max-size-row">
+    Max ZIP size:
+    <input type="number" id="max-size" value="18" min="1" max="200"> MB
+  </div>
+
+  <!-- Folder list -->
+  <div id="folders-section">
+    <h3>Detected Folders</h3>
+    <div class="folder-list" id="folder-list"></div>
+    <div class="action-bar">
+      <button class="btn btn-primary" id="btn-process" disabled>⚡ Process on Server</button>
+      <button class="btn btn-secondary" id="btn-reset">↺ Reset</button>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div id="log-section">
+    <h3>Log</h3>
+    <div id="log"></div>
+  </div>
+
+  <!-- Downloads -->
+  <div id="downloads-section">
+    <h3>Downloads</h3>
+    <div class="download-list" id="download-list"></div>
+    <button class="btn-dl-all" id="btn-dl-all">⬇ Download All</button>
+  </div>
+
+</div>
+
+<script>
+// ── Config ───────────────────────────────────────────────────
+const serverUrlEl  = document.getElementById('server-url');
+const serverStatus = document.getElementById('server-status');
+const pickFiles    = document.getElementById('pick-files');
+const pickFolder   = document.getElementById('pick-folder');
+const dropZone     = document.getElementById('drop-zone');
+const foldersSection  = document.getElementById('folders-section');
+const folderListEl    = document.getElementById('folder-list');
+const btnProcess   = document.getElementById('btn-process');
+const btnReset     = document.getElementById('btn-reset');
+const logSection   = document.getElementById('log-section');
+const logEl        = document.getElementById('log');
+const downloadsSection = document.getElementById('downloads-section');
+const downloadListEl   = document.getElementById('download-list');
+const btnDlAll     = document.getElementById('btn-dl-all');
+const maxSizeEl    = document.getElementById('max-size');
+
+// Load saved server URL
+const savedUrl = localStorage.getItem('zip_server_url') || '';
+serverUrlEl.value = savedUrl;
+if (savedUrl) checkServer(savedUrl);
+
+serverUrlEl.addEventListener('change', () => {
+  const url = serverUrlEl.value.trim().replace(/\/$/, '');
+  localStorage.setItem('zip_server_url', url);
+  checkServer(url);
+});
+
+async function checkServer(url) {
+  if (!url) { setStatus('—', ''); return; }
+  setStatus('Checking…', 'checking');
+  try {
+    const r = await fetch(url + '/health', { signal: AbortSignal.timeout(8000) });
+    if (r.ok) setStatus('✓ Connected', 'ok');
+    else      setStatus('✗ Error', 'fail');
+  } catch {
+    setStatus('✗ Offline', 'fail');
+  }
+}
+
+function setStatus(text, cls) {
+  serverStatus.textContent = text;
+  serverStatus.className = 'server-status ' + cls;
+}
+
+function getServerUrl() {
+  return serverUrlEl.value.trim().replace(/\/$/, '');
+}
+
+// ── File handling ─────────────────────────────────────────────
+let folderMap = new Map(); // folderName → [File, ...]
+
+function naturalKey(name) {
+  const n = name.match(/\d+/g);
+  return n ? parseInt(n[n.length - 1]) : 0;
+}
+
+function addFiles(fileList) {
+  const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+  if (!files.length) return;
+
+  for (const f of files) {
+    // Determine folder: use parent path or 'Images'
+    const parts = (f.webkitRelativePath || f.name).split('/');
+    const folder = parts.length > 2
+      ? parts[parts.length - 2]   // subfolder name
+      : parts.length === 2
+        ? parts[0]                 // top-level folder
+        : 'Images';
+
+    if (!folderMap.has(folder)) folderMap.set(folder, []);
+    folderMap.get(folder).push(f);
+  }
+  renderFolders();
+}
+
+pickFiles.addEventListener('change', e => {
+  // Flat files → single folder named 'Images'
+  folderMap.set('Images', Array.from(e.target.files).filter(f => f.type.startsWith('image/')));
+  if (folderMap.get('Images').length === 0) folderMap.delete('Images');
+  renderFolders();
+});
+
+pickFolder.addEventListener('change', e => addFiles(e.target.files));
+
+// Drag & drop
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', async e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const items = Array.from(e.dataTransfer.items || []);
+  const files = [];
+  for (const item of items) {
+    if (item.kind !== 'file') continue;
+    const entry = item.webkitGetAsEntry?.();
+    if (entry?.isDirectory) {
+      await collectFromEntry(entry, files);
+    } else {
+      const f = item.getAsFile();
+      if (f && f.type.startsWith('image/')) files.push(f);
+    }
+  }
+  if (files.length) addFiles(files);
+});
+
+async function collectFromEntry(entry, out, path = '') {
+  if (entry.isFile) {
+    const file = await new Promise(res => entry.file(res));
+    if (file.type.startsWith('image/')) {
+      Object.defineProperty(file, 'webkitRelativePath', { value: path + '/' + file.name });
+      out.push(file);
+    }
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const entries = await new Promise(res => reader.readEntries(res));
+    for (const e of entries) await collectFromEntry(e, out, path + '/' + entry.name);
+  }
+}
+
+function renderFolders() {
+  if (!folderMap.size) return;
+  folderListEl.innerHTML = '';
+  for (const [name, files] of folderMap) {
+    const card = document.createElement('div');
+    card.className = 'folder-card';
+    card.dataset.key = name;
+    card.innerHTML = `
+      <div>
+        <div class="folder-name">📂 ${name}</div>
+        <div class="folder-meta">${files.length} image${files.length !== 1 ? 's' : ''}</div>
+      </div>
+      <div class="folder-status pending">Pending</div>
+      <div class="folder-progress"><div class="folder-progress-bar"></div></div>
+    `;
+    folderListEl.appendChild(card);
+  }
+  foldersSection.style.display = 'block';
+  btnProcess.disabled = false;
+}
+
+// ── Processing ────────────────────────────────────────────────
+btnProcess.addEventListener('click', startProcessing);
+btnReset.addEventListener('click', () => location.reload());
+
+async function startProcessing() {
+  const serverUrl = getServerUrl();
+  if (!serverUrl) {
+    alert('Please enter your server URL first.');
+    return;
+  }
+
+  btnProcess.disabled = true;
+  logSection.style.display = 'block';
+  downloadsSection.style.display = 'none';
+  downloadListEl.innerHTML = '';
+  logEl.innerHTML = '';
+  btnDlAll.style.display = 'none';
+
+  const results = [];
+
+  for (const [folderName, files] of folderMap) {
+    const card     = folderListEl.querySelector(`[data-key="${CSS.escape(folderName)}"]`);
+    const statusEl = card.querySelector('.folder-status');
+    const barEl    = card.querySelector('.folder-progress-bar');
+
+    card.classList.remove('done', 'warn', 'error');
+    card.classList.add('active');
+    statusEl.className = 'folder-status running';
+    statusEl.textContent = 'Uploading…';
+    barEl.style.width = '30%';
+    log('info', `▶ ${folderName} — uploading ${files.length} images…`);
+
+    try {
+      // Build FormData
+      const form = new FormData();
+      form.append('max_size', maxSizeEl.value);
+      for (const f of files) {
+        form.append('files[]', f, f.name);
+        form.append('folders[]', folderName);
+      }
+
+      statusEl.textContent = 'Processing on server…';
+      barEl.style.width = '60%';
+
+      const res  = await fetch(serverUrl + '/process', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || 'Server error');
+
+      for (const r of data.results) {
+        barEl.style.width = '100%';
+        card.classList.remove('active');
+        card.classList.add(r.warn ? 'warn' : 'done');
+        statusEl.className = 'folder-status ' + (r.warn ? 'warning' : 'ok');
+        statusEl.textContent = r.warn
+          ? `⚠ ${r.size_mb} MB (over limit)`
+          : `✓ ${r.size_mb} MB  q=${r.quality}`;
+        log(r.warn ? 'warn' : 'ok',
+          `  ${r.folder}.zip — ${r.size_mb} MB, q=${r.quality}${r.warn ? ' [over limit]' : ''}`);
+        results.push({ ...r, serverUrl });
+        addDownload(r, serverUrl);
+      }
+
+    } catch(err) {
+      card.classList.remove('active');
+      card.classList.add('error');
+      statusEl.className = 'folder-status fail';
+      statusEl.textContent = '✗ Error';
+      barEl.style.width = '100%';
+      log('err', `✗ ${folderName}: ${err.message}`);
+    }
+  }
+
+  log('info', '✅ All done.');
+  downloadsSection.style.display = 'block';
+  if (results.length > 1) {
+    btnDlAll.style.display = 'block';
+    btnDlAll.onclick = () => downloadAll(results);
+  }
+}
+
+function addDownload(r, serverUrl) {
+  const item = document.createElement('div');
+  item.className = 'download-item';
+  item.innerHTML = `
+    <span class="dl-name">${r.folder}.zip</span>
+    <span class="dl-size">${r.size_mb} MB${r.warn ? ' ⚠' : ''}</span>
+    <button class="btn-dl">⬇ Download</button>
+  `;
+  item.querySelector('.btn-dl').addEventListener('click', () => {
+    triggerDownload(serverUrl + '/download/' + r.key, r.folder + '.zip');
+  });
+  downloadListEl.appendChild(item);
+}
+
+function triggerDownload(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.target = '_blank';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function downloadAll(results) {
+  btnDlAll.disabled = true;
+  btnDlAll.textContent = 'Downloading…';
+  for (const r of results) {
+    triggerDownload(r.serverUrl + '/download/' + r.key, r.folder + '.zip');
+    await new Promise(x => setTimeout(x, 800));
+  }
+  btnDlAll.textContent = '✓ All Downloaded';
+  setTimeout(() => {
+    btnDlAll.disabled = false;
+    btnDlAll.textContent = '⬇ Download All';
+  }, 3000);
+}
+
+function log(type, msg) {
+  const d = document.createElement('div');
+  d.className  = type;
+  d.textContent = msg;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+</script>
+</body>
+</html>
